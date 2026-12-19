@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weather app</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem; text-align: center; }
+    form { display: flex; gap: .5rem; }
+    input { flex: 1; padding: .6rem; font-size: 1rem; }
+    button { padding: .6rem 1rem; cursor: pointer; }
+    .now { font-size: 3rem; margin: 1rem 0 0; }
+    .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .5rem; margin-top: 1rem; }
+    .day { background: #eef2ff; border-radius: 8px; padding: .5rem; }
+    #status { color: #b91c1c; min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Weather</h1>
+  <form id="form">
+    <input id="city" placeholder="Enter a city, e.g. Dhaka" required>
+    <button>Search</button>
+  </form>
+  <p id="status"></p>
+  <div id="result"></div>
+
+  <script>
+    // Free APIs from Open-Meteo, no API key needed: https://open-meteo.com
+    const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+    const FORECAST = 'https://api.open-meteo.com/v1/forecast';
+    const CODES = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 51: 'Drizzle', 61: 'Rain',
+      63: 'Rain', 65: 'Heavy rain', 71: 'Snow', 80: 'Showers', 95: 'Thunderstorm' };
+    const describe = code => CODES[code] || 'Weather code ' + code;
+
+    async function getJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Request failed (' + res.status + ')');
+      return res.json();
+    }
+
+    async function lookup(city) {
+      const geo = await getJSON(GEO + '?count=1&name=' + encodeURIComponent(city));
+      if (!geo.results || !geo.results.length) throw new Error('City not found');
+      const place = geo.results[0];
+      const url = FORECAST + '?latitude=' + place.latitude + '&longitude=' + place.longitude +
+        '&current=temperature_2m,weather_code,wind_speed_10m' +
+        '&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=5';
+      return { place, data: await getJSON(url) };
+    }
+
+    function show({ place, data }) {
+      const c = data.current, d = data.daily;
+      const days = d.time.map((t, i) => '<div class="day"><strong>' +
+        new Date(t).toLocaleDateString(undefined, { weekday: 'short' }) + '</strong><br>' +
+        Math.round(d.temperature_2m_max[i]) + '&deg; / ' + Math.round(d.temperature_2m_min[i]) + '&deg;<br><small>' +
+        describe(d.weather_code[i]) + '</small></div>').join('');
+      document.getElementById('result').innerHTML =
+        '<h2>' + place.name + (place.country ? ', ' + place.country : '') + '</h2>' +
+        '<p class="now">' + Math.round(c.temperature_2m) + '&deg;C</p>' +
+        '<p>' + describe(c.weather_code) + ' &middot; wind ' + c.wind_speed_10m + ' km/h</p>' +
+        '<div class="days">' + days + '</div>';
+    }
+
+    document.getElementById('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const status = document.getElementById('status');
+      status.textContent = 'Loading...';
+      try {
+        show(await lookup(document.getElementById('city').value.trim()));
+        status.textContent = '';
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>
